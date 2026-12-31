@@ -1,0 +1,320 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  ReStyleMotion design tokens.
+  Every page reads these variables, so the colour scheme is changed here and nowhere else.
+  Accent = violet, accent-2 = warm pink; together they make the brand gradient (--grad), used
+  only for the things that matter most on a screen: the logo, the main button, progress.
+  Green / amber / red stay reserved for done / warning / failed.
+*/
+
+/* ── Light theme (default) ─────────────────────────────── */
+:root {
+  --bg:          #f6f5fb;
+  --bg-2:        #ffffff;
+  --card:        #ffffff;
+  --card-border: #e7e4f2;
+  --text:        #16132b;
+  --text-2:      #514d6b;
+  --text-3:      #8e8aa8;
+  --accent:      #6d4aff;
+  --accent-hover:#5a36f0;
+  --accent-light:#efebff;
+  --accent-2:    #ff5c8a;
+  --grad:        linear-gradient(135deg, #6d4aff 0%, #b14bf4 55%, #ff5c8a 100%);
+  --sidebar:     #ffffff;
+  --nav:         rgba(255,255,255,0.72);
+  --nav-border:  rgba(22,19,43,0.08);
+  --input-bg:    #f3f1fa;
+  --input-border:#d9d5ea;
+  --scrollbar:   #cfcae3;
+  --warn-bg:     #fff8e6;
+  --warn-border: #f6c453;
+  --warn-text:   #7a4d05;
+  --shadow-sm:   0 1px 2px rgba(22,19,43,0.04), 0 2px 8px rgba(22,19,43,0.04);
+  --shadow-md:   0 2px 4px rgba(22,19,43,0.04), 0 12px 32px rgba(48,32,120,0.10);
+  --glow:        0 8px 24px rgba(109,74,255,0.32);
+  --aurora-1:    rgba(109,74,255,0.13);
+  --aurora-2:    rgba(255,92,138,0.10);
+  --ok:          #15803d;
+  --ok-bg:       #e3f7ea;
+  --warn:        #a16207;
+  --warn-soft:   #fdf1cf;
+  --err:         #dc2626;
+  --err-bg:      #fdecec;
+  --muted-bg:    #eeecf5;
+}
+
+/* ── Dark theme ─────────────────────────────────────────── */
+.dark {
+  --bg:          #0b0a13;
+  --bg-2:        #11101c;
+  --card:        #161525;
+  --card-border: #28263c;
+  --text:        #f3f1ff;
+  --text-2:      #aaa6c5;
+  --text-3:      #716d8d;
+  --accent:      #9a86ff;
+  --accent-hover:#b1a1ff;
+  --accent-light:#221e44;
+  --accent-2:    #ff7aa2;
+  --grad:        linear-gradient(135deg, #7c5cff 0%, #b660f5 55%, #ff6f9c 100%);
+  --sidebar:     #11101c;
+  --nav:         rgba(11,10,19,0.70);
+  --nav-border:  rgba(255,255,255,0.07);
+  --input-bg:    #1b1a2d;
+  --input-border:#2f2c47;
+  --scrollbar:   #2f2c47;
+  --warn-bg:     #2a2110;
+  --warn-border: #a16207;
+  --warn-text:   #fde68a;
+  --shadow-sm:   0 1px 2px rgba(0,0,0,0.3);
+  --shadow-md:   0 2px 4px rgba(0,0,0,0.3), 0 16px 40px rgba(0,0,0,0.45);
+  --glow:        0 8px 28px rgba(124,92,255,0.40);
+  --aurora-1:    rgba(124,92,255,0.20);
+  --aurora-2:    rgba(255,111,156,0.10);
+  --ok:          #4ade80;
+  --ok-bg:       #11291b;
+  --warn:        #fcd34d;
+  --warn-soft:   #2e2410;
+  --err:         #f87171;
+  --err-bg:      #311518;
+  --muted-bg:    #22203a;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background-color: var(--bg);
+  /* Two soft colour washes behind every page; fixed, so they do not scroll with the content. */
+  background-image:
+    radial-gradient(900px 520px at 12% -8%, var(--aurora-1), transparent 62%),
+    radial-gradient(760px 480px at 96% 4%, var(--aurora-2), transparent 60%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  color: var(--text);
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.25s, color 0.25s;
+}
+
+h1, h2, .font-display {
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  letter-spacing: -0.02em;
+}
+
+::selection { background: var(--accent); color: #fff; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+button, a { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled):active { transform: scale(0.98); }
+
+@layer utilities {
+  /* ── Surfaces ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.2s, box-shadow 0.25s, transform 0.25s;
+  }
+  .card-hover:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--card-border));
+    box-shadow: var(--shadow-md);
+    transform: translateY(-3px);
+  }
+  .glass {
+    background: var(--nav);
+    backdrop-filter: saturate(160%) blur(14px);
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+  }
+
+  /* ── Buttons ── */
+  .btn-primary {
+    position: relative;
+    overflow: hidden;
+    background-image: var(--grad);
+    background-size: 160% 160%;
+    background-position: 0% 50%;
+    color: #ffffff;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.25) inset, 0 4px 14px rgba(109,74,255,0.25);
+    transition: background-position 0.4s ease, box-shadow 0.2s, transform 0.15s;
+  }
+  .btn-primary::after {            /* a light sweep across the button on hover */
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.28) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.6s ease;
+    pointer-events: none;
+  }
+  .btn-primary:hover {
+    background-position: 100% 50%;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.25) inset, var(--glow);
+    transform: translateY(-1px);
+  }
+  .btn-primary:hover::after { transform: translateX(120%); }
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+  .btn-primary:disabled::after { display: none; }
+  .btn-ghost {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    color: var(--text-2);
+    transition: border-color 0.15s, color 0.15s, transform 0.15s, box-shadow 0.2s;
+  }
+  .btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* ── Form fields ── */
+  .input-base {
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    color: var(--text);
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    font-size: 0.875rem;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
+  .input-base:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--input-border)); }
+  .input-base:focus {
+    border-color: var(--accent);
+    background: var(--card);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .input-base::placeholder { color: var(--text-3); }
+
+  /* Upload boxes */
+  .dropzone { transition: border-color 0.2s, background-color 0.2s, transform 0.2s; }
+  .dropzone:hover {
+    border-color: var(--accent) !important;
+    background: var(--accent-light) !important;
+  }
+
+  /* ── Navigation ── */
+  .nav-link {
+    position: relative;
+    color: var(--text-2);
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.625rem;
+    transition: color 0.15s, background-color 0.15s;
+  }
+  .nav-link:hover {
+    color: var(--text);
+    background-color: var(--accent-light);
+  }
+  .nav-link-active {
+    color: var(--accent);
+    background-color: var(--accent-light);
+  }
+
+  /* ── Brand ── */
+  .text-gradient {
+    background-image: var(--grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-grad { background-image: var(--grad); }
+  .ring-accent { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+
+  /* ── Status colours: done / warning / failed, in both themes ── */
+  .badge-ok    { background: var(--ok-bg);       color: var(--ok); }
+  .badge-warn  { background: var(--warn-soft);   color: var(--warn); }
+  .badge-err   { background: var(--err-bg);      color: var(--err); }
+  .badge-info  { background: var(--accent-light); color: var(--accent); }
+  .badge-muted { background: var(--muted-bg);    color: var(--text-2); }
+  .tile-ok     { background: var(--ok-bg); }
+  .tile-err    { background: var(--err-bg); }
+  .text-ok     { color: var(--ok); }
+  .text-err    { color: var(--err); }
+  .hover-err   { transition: background-color 0.15s; }
+  .hover-err:hover { background: var(--err-bg); }
+  .btn-danger, .btn-warn, .btn-ok { color: #fff; transition: filter 0.15s, transform 0.15s, box-shadow 0.2s; }
+  .btn-danger  { background: #dc2626; }
+  .btn-warn    { background: #ea580c; }
+  .btn-ok      { background: #16a34a; }
+  .btn-danger:hover, .btn-warn:hover, .btn-ok:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+  /* ── Page pieces shared by the signed-in screens ── */
+  .icon-tile {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-light); color: var(--accent);
+    border-radius: 0.75rem;
+  }
+  .table-row { transition: background-color 0.15s; }
+  .table-row:hover { background: color-mix(in srgb, var(--accent-light) 55%, transparent); }
+  .modal-backdrop, [data-backdrop] {
+    background: rgba(10, 8, 24, 0.55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .hero-panel {
+    position: relative; overflow: hidden;
+    background-image: var(--grad);
+    border-radius: 1.25rem;
+    color: #fff;
+    box-shadow: var(--glow);
+  }
+  .hero-panel::before, .hero-panel::after {
+    content: ""; position: absolute; border-radius: 9999px; filter: blur(48px); pointer-events: none;
+  }
+  .hero-panel::before { width: 18rem; height: 18rem; top: -9rem; right: -4rem; background: rgba(255,255,255,0.22); }
+  .hero-panel::after  { width: 16rem; height: 16rem; bottom: -10rem; left: 10%; background: rgba(0,0,0,0.18); }
+
+  /* ── Motion ── */
+  .animate-fade-up { animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .animate-float   { animation: float 6s ease-in-out infinite; }
+  .animate-pan     { background-size: 200% 200%; animation: pan 6s ease infinite; }
+  .progress-fill {
+    background-image: var(--grad);
+    background-size: 200% 100%;
+    animation: pan 3s linear infinite;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--input-bg) 25%, var(--card-border) 50%, var(--input-bg) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+}
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes float   { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes pan     { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* People who ask their system for less motion get none of the decorative movement. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
