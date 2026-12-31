@@ -1,0 +1,38 @@
+[
+  {
+    "id": "road",
+    "label": "Road",
+    "description": "A quiet tree-lined road in soft afternoon daylight",
+    "image": "road.jpg"
+  },
+  {
+    "id": "campus_path",
+    "label": "University campus",
+    "description": "A university campus path between brick buildings and green lawns on a bright day",
+    "image": "campus_path.jpg"
+  },
+  {
+    "id": "park",
+    "label": "Park",
+    "description": "A sunny park walkway lined with leafy trees",
+    "image": "park.jpg"
+  },
+  {
+    "id": "city_street",
+    "label": "City street",
+    "description": "A modern city street with shop fronts and tall buildings in warm evening light",
+    "image": "city_street.jpg"
+  },
+  {
+    "id": "mall_entrance",
+    "label": "Mall entrance",
+    "description": "The glass entrance of a bright modern shopping mall",
+    "image": "mall_entrance.jpg"
+  },
+  {
+    "id": "studio",
+    "label": "Studio",
+    "description": "A clean photo studio with a seamless light grey backdrop and soft lighting",
+    "image": "studio.jpg"
+  }
+]
