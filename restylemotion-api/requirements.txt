@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+httpx
+python-multipart
+python-dotenv
+Pillow
+gradio_client
+pillow
+numpy
+opencv-python
+rembg[cpu]
+imageio-ffmpeg
+edge-tts

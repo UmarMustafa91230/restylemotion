@@ -1,0 +1,11 @@
+venv/
+.env
+__pycache__/
+*.pyc
+users.json
+outputs/
+presets/
+demo_results/
+usage_log.jsonl
+space_cache/
+ad_jobs/
