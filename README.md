@@ -1,347 +1,318 @@
-# ReStyleMotion – Setup Guide
+# ReStyleMotion: AI-Powered Character Re-Styling and Animation System
+
+ReStyleMotion is a web application that turns a photo of a person, a photo of a garment and one English sentence into a short video advertisement. It dresses the person in the garment, plans five connected scenes from the sentence, animates each scene, and joins the clips into one video with an optional English or Urdu voice-over.
+
+**Final Year Project**, BSc Software Engineering, COMSATS University Islamabad, Abbottabad Campus
+
+![ReStyleMotion home page](screenshots/light/01-home.png)
+
+## Contents
+
+- [Problem and objectives](#problem-and-objectives)
+- [Features](#features)
+- [What we built and what we reused](#what-we-built-and-what-we-reused)
+- [Architecture](#architecture)
+- [How it works](#how-it-works)
+- [Technology stack](#technology-stack)
+- [Installation](#installation)
+- [Usage](#usage)
+- [API overview](#api-overview)
+- [Testing and results](#testing-and-results)
+- [Limitations](#limitations)
+- [Future work](#future-work)
+- [Project structure](#project-structure)
+- [Team](#team)
+- [References and acknowledgements](#references-and-acknowledgements)
+
+## Problem and objectives
+
+Making a fashion advertisement normally needs a model, a camera and an editor, which small sellers and content creators often cannot afford. Existing AI tools usually cover one step only: virtual try-on, video generation or voice. Users have to move files between several tools and write detailed prompts themselves.
+
+The project aims to:
+
+1. Combine try-on, scene creation, animation, voice and editing in one web application.
+2. Let a user describe an advertisement in one plain sentence, without prompt-writing skills.
+3. Keep the person and clothing as consistent as possible across several clips.
+4. Run on an ordinary laptop by using remote GPUs for the heavy models.
+5. Handle slow or unavailable AI services without losing finished work.
+
+## Features
+
+| Feature | Description |
+|---|---|
+| Virtual try-on | IDM-VTON for upper-body garments; OOTDiffusion for lower-body garments and dresses |
+| Studio | One try-on followed by one 2–5 second video |
+| Ad Studio | One sentence becomes five planned scenes and one joined advertisement |
+| Backgrounds | Built-in presets, uploaded photos, one photo per clip, or an image generated from text |
+| Moving background | The person is animated on a plain screen and the original photo moves behind them, so the photo is not repainted by the video model |
+| Clip checks | Each clip is checked for length, movement, colour drift and background steadiness; an unsteady clip can be remade automatically |
+| Voice and music | English or Urdu voice-over, with optional background music |
+| Lip-sync | Optional; only clips in which the voice is heard are sent to a remote LatentSync server |
+| Job control | Live progress, resume after a failure, and regeneration of a single clip |
+| Accounts | Sign-up with an emailed code, password reset, profile, saved results and an admin panel |
+
+| Dashboard | Studio |
+|---|---|
+| ![User dashboard](screenshots/light/06-dashboard.png) | ![Try-on studio](screenshots/light/07-studio.png) |
+
+## What we built and what we reused
+
+**We did not train any of the AI models.** They are pre-trained models made by other research groups, which we use for inference.
+
+Our own work is the system around them:
+
+- **Prompt engine:** rule-based code that reads the sentence, plans five scenes and writes a checked prompt for each.
+- **Job pipeline:** background jobs with progress, caching, retries, resume and single-clip regeneration.
+- **Scene composition and moving background:** placing the person in a scene and keeping the real photo unchanged.
+- **Automatic clip checks** based on motion, colour and sharpness.
+- **Selective lip-sync** with a fallback to the original clip when the server is unavailable.
+- **The full web application**, both frontend and backend.
 
 ## Architecture
 
+```mermaid
+flowchart TB
+    U[Browser] --> F["Next.js frontend<br/>port 3000"]
+    F -->|verification codes| G[Gmail SMTP]
+    U -->|REST| B["FastAPI backend<br/>port 8000"]
+    B --> P[Prompt engine]
+    B --> L["Local processing<br/>rembg, OpenCV, FFmpeg"]
+    B --> S[("JSON files and<br/>job folders")]
+    B --> H["Hugging Face Spaces<br/>IDM-VTON, OOTDiffusion,<br/>Wan 2.2, FLUX.1-schnell"]
+    B --> T[Microsoft Edge TTS]
+    B -->|ngrok| C["LatentSync 1.5<br/>Google Colab GPU"]
 ```
-Next.js (local :3000)  ←→  FastAPI (local :8000)  ←→  Hugging Face Spaces (gradio_client)
-                                                      A. yisol/IDM-VTON        /tryon           upper-body try-on
-                                                      B. levihsu/OOTDiffusion  /process_dc      lower-body / dress try-on
-                                                      C. ChopperBlu/wan22-i2v  /generate_video  walking video
+
+The backend sits between the browser and the AI services, so the service tokens never reach the browser. More design diagrams, including use case, sequence, activity and deployment diagrams, are in [report_diagrams/](report_diagrams/). The detailed version of this one is [Figure 3-1](report_diagrams/Figure_3-1_System_Architecture.png).
+
+## How it works
+
+An advertisement in Ad Studio goes through these stages:
+
+1. **Understand:** the prompt engine finds the actions, their order and the place in the sentence.
+2. **Plan:** it writes five scenes, each with its own action and framing.
+3. **Dress:** the garment is placed on the person, unless a finished try-on image was supplied.
+4. **Compose:** the person is cut out and placed in the background to make the starting frames.
+5. **Animate:** Wan 2.2 turns each starting frame into a 3-second (Draft) or 5-second (Final) clip.
+6. **Check:** each clip is tested, and an unsteady one can be made again.
+7. **Lip-sync (optional):** clips with speech are sent to LatentSync.
+8. **Assemble:** FFmpeg brings the clips to the same size and 24 fps, joins them with crossfades and mixes in voice and music.
+
+Five 5-second clips with 0.5-second crossfades give a video of about 23 seconds.
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js 14, React 18, TypeScript, Tailwind CSS, Framer Motion, Nodemailer |
+| Backend | Python 3.12, FastAPI, Uvicorn, Gradio Client, HTTPX |
+| Image and video | rembg (U²-Net), OpenCV, Pillow, NumPy, FFmpeg |
+| AI models | IDM-VTON, OOTDiffusion, Wan 2.2 image-to-video, FLUX.1-schnell, LatentSync 1.5 |
+| Speech | edge-tts (Microsoft Edge online voices) |
+| Storage | JSON files and folders |
+| Testing | pytest |
+
+## Installation
+
+### Requirements
+
+- Python 3.12 and Node.js (developed with Node 22)
+- A [Hugging Face](https://huggingface.co/settings/tokens) account and access token
+- A Gmail account with an [App Password](https://support.google.com/accounts/answer/185833), for sign-up and password-reset emails
+- Optional: a LatentSync API running on a GPU, for lip-sync. The server notebook is not part of this repository.
+
+The start script is for Windows. The commands below use PowerShell; on Linux or macOS, activate the environment with `source .venv/bin/activate` and use `cp` instead of `Copy-Item`.
+
+### 1. Clone and configure
+
+```powershell
+git clone https://github.com/UmarMustafa91230/restylemotion.git
+cd restylemotion
+Copy-Item restylemotion-api/.env.example restylemotion-api/.env
 ```
 
+Edit `restylemotion-api/.env`:
 
+| Variable | Needed | Purpose |
+|---|---|---|
+| `HF_TOKEN_TRYON` | Yes | Token used for the try-on models |
+| `HF_TOKEN_VIDEO_1` | Yes | Token used for Wan 2.2 |
+| `HF_TOKEN_VIDEO_2` to `_5` | No | Further authorised accounts, so clips can run in parallel. Leave blank if unused |
+| `LATENTSYNC_ENABLED` | No | Set to `false` if you have no lip-sync server |
+| `LATENTSYNC_API_URL`, `LATENTSYNC_API_KEY` | For lip-sync | Address and key of the lip-sync server |
+| `DEMO_MODE` | No | `true` runs the application without calling the Hugging Face models |
 
----
+Replace or clear every placeholder value, because placeholder tokens are treated as real ones. All options are explained in [.env.example](restylemotion-api/.env.example).
 
-## One-click start (Windows)
+Create `frontend/.env.local`:
 
-Double-click **`start.bat`** in the project folder. It
+```ini
+NEXT_PUBLIC_API_URL=http://localhost:8000
+GMAIL_USER=your-address@gmail.com
+GMAIL_PASS=your-app-password
+```
 
-1. sets up anything that is missing (Python environment, packages, `.env` from the example),
-2. starts the backend (port 8000) and the frontend (port 3000) in the background,
-3. waits until both answer, then opens http://localhost:3000,
-4. reports whether the remote lip-sync GPU (Colab) is online, busy or not available. If the ngrok
-   address has expired it tells you to put the new one in `restylemotion-api\.env` as
-   `LATENTSYNC_API_URL`. With `LATENTSYNC_FALLBACK=true` the app still works without lip-sync.
+Never commit either file.
 
-Double-click **`stop.bat`** to stop both servers (only the ones `start.bat` started).
+### 2. Start the application
 
-- `start.bat -Clean` deletes the frontend build cache first (use it when the page is unstyled).
-- `start.bat -NoBrowser` does not open the browser.
-- Server output is in the `logs` folder: `backend.err.log` and `frontend.log`.
-- After changing `.env`, run `stop.bat` and then `start.bat` again.
+**Windows:** run `start.bat`. On first use it creates the Python environment and installs all packages. It then starts both servers and opens the browser. Use `stop.bat` to stop them.
 
-The manual steps below do the same by hand.
+**Manually**, in two terminals opened in the project folder:
 
-## Quick Start
-
-### 1. Configure the backend
-```bash
+```powershell
+# Terminal 1: backend
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r restylemotion-api/requirements.txt
 cd restylemotion-api
-copy .env.example .env
-```
-Edit `.env`:
-
-| Variable | Required | Meaning |
-|----------|----------|---------|
-| `HF_TOKEN_TRYON` | yes | Hugging Face token of account 1, used for Spaces A and B |
-| `HF_TOKEN_VIDEO` | yes | Hugging Face token of account 2, used for Space C |
-| `IDM_SPACE` | no | default `yisol/IDM-VTON` |
-| `OOTD_SPACE` | no | default `levihsu/OOTDiffusion` |
-| `VIDEO_SPACE` | no | default `ChopperBlu/wan22-i2v` |
-| `DEMO_MODE` | no | `true` = do not call any Space, use `demo_results/` |
-| `KAGGLE_URL`, `KAGGLE_VIDEO_URL` | no | no longer used by the pipeline (old Kaggle relay) |
-
-Without a token a Space is called anonymously, which has a much smaller free GPU quota.
-Tokens are only read from `.env`; they are never logged.
-
-### 2. Install backend dependencies
-```bash
-pip install -r requirements.txt
+uvicorn main:app --port 8000
 ```
 
-### 3. Run the backend
-```bash
-uvicorn main:app --reload --port 8000
-```
-Verify: http://localhost:8000/api/health and http://localhost:8000/api/health/spaces
-
-### 4. Run the frontend
-```bash
+```powershell
+# Terminal 2: frontend
 cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:3000/studio
 
----
+Open <http://localhost:3000>. To check the configuration, open <http://localhost:8000/api/health>.
 
-## Studio modes
+## Usage
 
-**Advertisement** (default): try-on → scene → walking video → (optional voice-over).
-- Scene: a preset photo, your own uploaded photo, or a typed description (typed scenes use a neutral
-  gradient for the first frame; the text only goes into the prompt).
-- Direction (toward camera / left to right / right to left), woman / man / person, 16:9 or 9:16, 2–5 s.
-- The prompt is built automatically and can be edited; **Reset** restores the built prompt.
-- Ad script: English or Urdu voice-over made with edge-tts and mixed in with ffmpeg.
-  If it fails, the silent video is kept and a yellow notice is shown.
+1. Sign up with a real email address and enter the code you receive.
+2. Open **Ad Studio** and choose a saved try-on, a try-on image, or a person photo and a garment photo.
+3. Write one sentence, for example: *"A man is walking on the road while watching his phone."*
+4. Choose a background and, if you want, add a voice-over script.
+5. Select **Preview the 5 scenes** to see the plan without using GPU time, or **Generate advertisement**.
 
-**Try-on video** (classic): try-on → background preset → AI motion video.
+For the best results, use a well-lit, front-facing photo of one person, visible from head to shoes. Describe the garment's real colour: a wrong description can change the clothing in the video. Start with **Draft**, which is faster and uses less GPU quota.
 
-Scene photos live in `restylemotion-api/scene_presets/` – see the README there to drop in your own
-16:9 photos (placeholders are drawn until you do).
+More example prompts and scripts are in [TEST_DATA.md](test_data/TEST_DATA.md).
 
-### Saving GPU quota
-- **Draft** uses 20 denoise steps (IDM-VTON), 15 steps (OOTDiffusion) and 3-second videos.
-  **Final** uses 30 / 20 steps and your chosen duration.
-- Results are cached in `space_cache/` by a hash of the inputs and parameters: the same request
-  never calls a Space twice.
-- Every Space call is written to `usage_log.jsonl`; today's count per Space is shown in the studio
-  and on the admin dashboard.
+## API overview
 
-### Errors
-- ZeroGPU quota used up: *"The free GPU quota of this account is used up. It refills in H:MM:SS."*
-  (never retried).
-- Connection problems (timeout, SSL handshake, reset, "Could not fetch config"): the client is
-  rebuilt and the call is retried once after 5 seconds.
-- Anything else: a short message, with the first 200 characters of the real error.
-- If the try-on fails the job fails. If only the video (or voice-over) fails, the job still finishes
-  with the try-on and the first frame, plus a yellow notice.
+FastAPI provides interactive documentation at <http://localhost:8000/docs> while the backend is running. The main endpoints are:
 
----
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/generate` | Start a Studio job |
+| GET | `/api/jobs/{job_id}` | Status of a Studio job |
+| POST | `/api/ads/plan` | Preview five scenes without generating video |
+| POST | `/api/ads/generate` | Start an advertisement |
+| GET | `/api/ads/{job_id}/status` | Progress of an advertisement |
+| POST | `/api/ads/{job_id}/clips/{n}/regenerate` | Remake one clip and rebuild the video |
+| POST | `/api/ads/{job_id}/resume` | Continue a failed or interrupted job |
+| GET | `/api/ads/{job_id}/download` | Download the finished video |
+| GET | `/api/results` | A user's saved Studio results |
+| GET | `/api/health/spaces` | Availability of the AI models |
 
-## DEMO_MODE (presentation safety net)
+## Testing and results
 
-Set `DEMO_MODE=true` in `.env` to skip the Spaces entirely. The backend uses a pre-saved image from
-`demo_results/` (e.g. `upper_1.png`) and `demo_results/aivideo_1.mp4` for the video.
+The backend has 231 automated tests covering the prompt engine, model clients, job pipeline, clip checks, lip-sync client and accounts. The AI services are replaced with fakes, so the tests need no GPU or tokens. They check the system's logic, not the visual quality of generated media.
 
-To test the full pipeline in demo mode against a running backend:
-```bash
-python scripts/test_pipeline.py
-```
-
----
-
-## Manual testing checklist
-
-Work through the steps in order. Steps 1–5 use **no GPU quota**. Steps 6–8 call the real Spaces, so
-run them only a few times (always in **Draft** first).
-
-### 1. Start both servers
-Terminal 1:
-```bash
+```powershell
+pip install pytest
 cd restylemotion-api
-..\.venv\Scripts\python -m uvicorn main:app --port 8000 uvicorn main:app --reload
-```
-Expected: `Application startup complete.` and `Uvicorn running on http://127.0.0.1:8000`.
-
-Terminal 2:
-```bash
-cd frontend
-npm run dev
-```
-Expected: `Ready in …`. Restart the backend every time you change `.env`.
-
-### 2. Backend health (no GPU)
-Open these in the browser:
-
-| URL | What you should see |
-|-----|---------------------|
-| http://localhost:8000/api/health | `"status": "running"`, the three Space names, `hf_token_tryon_set: true`, `hf_token_video_set: true` |
-| http://localhost:8000/api/health/spaces | all three Spaces `"ok": true`, reason `ok` (takes ~10–60 s the first time; then cached for 60 s) |
-| http://localhost:8000/api/scenes | six scenes: road, campus_path, park, city_street, mall_entrance, studio |
-| http://localhost:8000/scenes/road.jpg | the road picture |
-| http://localhost:8000/api/usage/today | today's Space calls (0 at first) |
-
-If a token shows `false` or a reason says `anonymous quota`, fix `.env` and restart the backend.
-If a Space says `failed`, read its `reason` (e.g. the Space is sleeping/building – open it on
-huggingface.co once and try again).
-
-### 3. Studio page without generating (no GPU)
-Open http://localhost:3000/studio and check:
-- [ ] The page is styled (if it is blank/unstyled: stop `npm run dev`, delete `frontend\.next`, start again).
-- [ ] **Advertisement** and **Try-on video** tabs switch the left panel.
-- [ ] Scene thumbnails load; clicking one changes the **Video prompt** to start with that scene's sentence.
-- [ ] Changing direction (toward camera / left to right / right to left) or Woman/Man/Person updates the prompt.
-- [ ] **Describe** tab: typing a scene puts your text at the start of the prompt.
-- [ ] Edit the prompt by hand → **Reset** becomes active → clicking it restores the built prompt.
-- [ ] **Draft** fixes the duration at 3 s (slider disabled); **Final** lets you pick 2–5 s.
-- [ ] "Space calls today" is shown under the Generate button.
-- [ ] Clicking Generate without photos shows "Please upload both a person photo and a garment photo."
-
-### 4. Admin dashboard (no GPU)
-Log in as `admin@restylemotion.com` / `admin123` and open http://localhost:3000/admin:
-- [ ] The **Hugging Face Spaces** card shows the three Spaces with ● OK and today's call count.
-- [ ] **Check** re-runs the check.
-
-### 5. Full pipeline in demo mode (no GPU)
-Put `DEMO_MODE=true` in `restylemotion-api\.env`, restart the backend, then in the studio:
-1. Upload any person photo and garment photo, keep **Advertisement**, pick a scene, click **Generate advertisement**.
-2. Expected: the steps tick off (Dressing the person → Placing the person in the scene → Creating the
-   walking video → Done) within a few seconds, and the try-on / first frame appear.
-   The video only appears if `demo_results\aivideo_1.mp4` exists; otherwise a yellow notice says so.
-3. `/api/usage/today` must still show **0** calls.
-
-Set `DEMO_MODE=false` and restart the backend before the next step.
-
-### 6. One real advertisement run (uses GPU – Draft)
-1. Upload a **full-body, front-facing** person photo (head and feet visible) and a garment photo.
-2. Category **Upper body**, garment description e.g. `a white linen shirt`, scene **Road**,
-   direction **Toward camera**, **Woman/Man**, **16:9**, **Draft**.
-3. Click **Generate advertisement** and watch:
-   - [ ] "Removing the backgrounds…", then the Space queue text ("Waiting in the Space queue: position …",
-     "The Space is processing on GPU…").
-   - [ ] Try-on finishes (≤ 5 min), then the scene step, then the walking video (≤ 10 min).
-   - [ ] Result: the video plays, **Download** saves `advertisement.mp4`, the try-on and first frame are shown.
-   - [ ] "Space calls today" went up by 2 (IDM-VTON 1, wan22-i2v 1).
-4. With a half-body photo you should instead get the red error "Please upload a full-body photo…".
-
-Repeat later with **Lower body** or **Full dress** to check OOTDiffusion.
-
-### 7. Cache check (no extra GPU)
-Click **Generate advertisement** again with exactly the same photos and settings.
-- [ ] It finishes in seconds with "Using a cached result (no GPU quota used)".
-- [ ] "Space calls today" does not change.
-
-Changing anything (photos, description, scene, prompt, Draft/Final) makes a new Space call.
-
-### 8. Voice-over (uses GPU only for the video)
-Type an **Ad script** (English or Urdu) and generate (a cached video is fine).
-- [ ] A "Adding the voice-over" step appears and the result video has sound.
-- [ ] With no internet for edge-tts you get a yellow notice and a silent video instead of an error.
-
-### 9. Error messages (when they happen)
-| Situation | What the studio shows |
-|-----------|-----------------------|
-| GPU quota used up | "The free GPU quota of this account is used up. It refills in H:MM:SS." (red for try-on, yellow for video) |
-| Space unreachable twice | "Could not reach the … Space." with the first 200 characters of the error |
-| Video step failed | yellow notice; the try-on and first frame are still shown |
-
-### 10. My Results
-Logged in as a normal user, open http://localhost:3000/result: each finished run is saved with its
-try-on, first frame and video.
-
----
-
-## Tests
-
-The tests use fake gradio clients only and never contact the real Spaces:
-```bash
-cd restylemotion-api
-..\.venv\Scripts\python -m pytest tests -v
+python -m pytest tests -v
 ```
 
----
+### Results from real use
 
-## API endpoints
+These figures come from the application's own logs, October to December 2026:
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | /api/generate | Submit a job (`mode=classic|ad`, `quality=draft|final`, …), returns `{job_id}` |
-| GET  | /api/jobs/{job_id} | Poll job status (`stage`, `stage_detail` = Space queue status, `notices`) |
-| GET  | /api/health | Config check (Space names, tokens set, demo mode) |
-| GET  | /api/health/spaces | Loads each Space client and checks its api_name (no GPU), cached 60 s |
-| GET  | /api/usage/today | Space calls today, per Space |
-| GET  | /api/scenes | Advertisement scene presets |
-| GET  | /api/ad/prompt | Built prompt for scene / direction / subject |
-| GET  | /outputs/{file} | Serve result files |
+| Measurement | Result |
+|---|---|
+| Advertisements started in Ad Studio | 13: 11 completed, 2 failed |
+| Time to complete an advertisement, without lip-sync | 5.9 minutes on average (4.6–7.3) |
+| One IDM-VTON try-on | 47 seconds on average (10 successful calls) |
+| One Wan 2.2 clip | 82 seconds on average (94 successful calls) |
 
----
+The averages count successful calls only. The free services were not always available: 16 IDM-VTON calls and 43 Wan 2.2 calls failed in the same period.
 
-## Ad Studio – five-scene advertisements from one sentence
+### What has not been fully tested
 
-Open http://localhost:3000/ads (logged in). Pick a character (one of **My try-ons**, an uploaded
-try-on image, or person + garment photos, which runs the existing try-on first), write one sentence
-such as *"A man is walking on the road while watching his phone."*, choose a background
-(**Automatic** preset, a **Preset**, or **Upload** your own), then **Preview the 5 scenes** (free)
-or **Generate advertisement**.
+- **OOTDiffusion** (lower-body garments and dresses) is implemented and covered by automated tests, but has not been run against the live model.
+- **Lip-sync** has completed one full five-clip run, started from a script rather than from the website.
+- **Visual quality** has not been measured with a standard metric or a user study.
 
+## Limitations
+
+- **Consistency:** the video model accepts one input image, so the face or clothing can change slightly between clips.
+- **External services:** generation depends on free, shared GPUs with daily limits. Lip-sync also needs a separate GPU session to be running.
+- **Input:** each photo should show one person, and complex actions may not be followed accurately.
+- **Scale:** data is stored in local files, which suits one computer and a few users.
+- **Admin panel:** the Jobs Monitor page shows sample data and is not connected to real jobs.
+
+### Security
+
+This is a local prototype and **must not be hosted publicly in its current form**:
+
+- The admin account uses a fixed demo password that is visible in the source code.
+- The user-management and password-change endpoints do not check who is calling them.
+- Users are identified by a request header rather than a signed session.
+- Passwords are stored as unsalted SHA-256 hashes.
+
+## Future work
+
+- Add signed sessions, server-side role checks and salted password hashing (bcrypt or Argon2).
+- Move storage to a database such as PostgreSQL, and connect the Jobs Monitor to real jobs.
+- Use dedicated GPU hosting, including a permanent lip-sync server.
+- Improve identity consistency with a model that accepts reference images.
+- Evaluate output with image, video and lip-sync metrics and a user study.
+
+## Project structure
+
+```text
+restylemotion/
+├── frontend/                 Next.js application
+│   ├── app/                  Pages and email-code routes
+│   ├── components/           Shared interface components
+│   ├── context/              Login and theme state
+│   └── lib/                  API client and email helpers
+├── restylemotion-api/        FastAPI backend
+│   ├── routes/               API endpoints
+│   ├── prompt_engine/        Sentence understanding and scene planning
+│   ├── scene_presets/        Built-in backgrounds
+│   ├── tests/                Automated tests
+│   ├── hf_spaces.py          Hugging Face model clients
+│   ├── wan_providers.py      Wan 2.2 provider management
+│   ├── ad_jobs.py            Advertisement pipeline
+│   ├── moving_bg.py          Moving background
+│   ├── ad_media.py           Clip checks and video assembly
+│   ├── tts.py                Voice-over
+│   └── latentsync_client.py  Lip-sync client
+├── report_diagrams/          Design diagrams
+├── screenshots/              Interface screenshots
+├── scripts/                  Start, stop and evaluation scripts
+└── test_data/                Example prompts and expected results
 ```
-sentence ─► action understanding ─► scene planner ─► 3-layer prompt builder ─► simplifier/validator
-              (prompt_engine/)                        shared │ action │ technical  + negative prompt
-                                                                   │
-reference frame (try-on composed into the background) ─► WanProviderManager ─► 5 clips (clip-level retries)
-                                                                   │
-                       per-clip checks ─► normalise + crossfade ─► voice-over / music ─► final MP4
-```
 
-### Prompt Enhancement Engine (`restylemotion-api/prompt_engine/`)
-| Module | Responsibility |
-|--------|----------------|
-| `action_understanding.py` | main action, ≤1 supporting action, optional follow-up action, objects, location, camera wish; rejects outfit changes; pluggable classifier (`ACTION_MODEL_PATH` → fine-tuned DistilBERT *classifier*, labels only) |
-| `scene_planner.py` | five beats (Opening → Development → Detail → Turn → Closing) built only from the described actions |
-| `prompt_builder.py` | Layer 1 shared preservation · Layer 2 clip action · Layer 3 technical; negative prompt separately |
-| `simplifier.py` | dedupe, contradiction check, 5-second feasibility, appearance and background guards, ≤110 words, story check |
-| `background.py` | uploaded background kept as-is (ambient motion only from what the image shows); otherwise one preset for all clips |
-| `continuity.py` | shared context: reference frame, character description, seeds, settings, anchor/chain mode |
-| `lexicon.py` | every phrase that can reach the video model |
+`kaggle_client.py`, `kaggle_tryon.py` and `ai_video.py` belong to an earlier version and are not used by the current pipeline.
 
-### Clean picture (no ghosting)
-- The framing is fixed. Camera moves made the video model invent new surroundings and blend old and new
-  (doubled, transparent buildings). Variety comes from framing instead: every clip is cropped (wide, full body,
-  knee-up, waist-up) from one reference picture made at twice the size. Prompts never contain the words
-  "camera" or "tripod", because the model then paints them into the scene.
-- `background_steadiness()` in `ad_media.py` checks that the background stays still and sharp. A bad clip is made
-  once more with another seed and the better take is kept (`AD_QUALITY_RETRIES`, default 1, uses GPU quota).
-- The person is cut out with rembg (U2-Net), so white clothes and white logos survive.
-- 16 fps clips are converted to 24 fps with motion interpolation, scaled with Lanczos, and encoded at CRF 16.
+## Team
 
-### Moving background (`restylemotion-api/moving_bg.py`)
-Choice on the Ads page (default: moving). The video model animates only the person on a plain green or blue
-screen (the colour the person does not wear). The screen is then removed and the photo is put behind with a
-slow camera movement: falling back while the person walks, or moving closer / sideways while they talk. The
-photo itself is never repainted. Clips in which the person sits keep the still background.
-A clip in which the person partly fades into the screen is noticed (`person_solid`) and made once more.
+This is a three-student project supervised by **Hifza Ali**. The table shows the division of work **planned in the project proposal**. The design changed during development, so it is not a record of who wrote each file.
 
-### E-mail checks
-Login, signup and forgot-password accept only a valid address (`frontend/lib/email.ts`, repeated in
-`restylemotion-api/emails.py`). Signup also asks DNS whether the domain can receive mail, refuses registered
-addresses, and then sends the code.
+| Member | Planned responsibilities |
+|---|---|
+| **Umar Mustafa** | User authentication; media upload and storage; AI pipeline orchestration and task queue; database and API management |
+| **Khizar Ali** | Prompt understanding and scene classification; outfit matching and style transfer; image segmentation and compositing |
+| **Mashood Azam** | Dashboard and project management; background generation; animation synthesis; video rendering and post-processing |
 
-### Consistency – what is and is not guaranteed
-The configured Space (`ChopperBlu/wan22-i2v`) accepts **one** input image, `prompt`, `negative_prompt`,
-`seed`, `steps`, `duration_seconds` and guidance. It has no extra reference images or last-frame input.
-ReStyleMotion therefore uses the same reference frame for every clip (**anchor**, default) or the previous
-clip's last frame (**chain**, smoother cuts, drift can accumulate). It also uses the same shared
-preservation text and negative prompt, a fixed per-job seed and steps, and one provider per job.
-**Consistency is encouraged, not guaranteed.** Each clip is checked automatically (playable, length,
-movement, and colour similarity of the scene and of the character's box from the reference frame) and
-flagged "Check this clip" when it drifts. This is a colour/motion heuristic, not face recognition.
-Regenerate any flagged clip individually.
+The code was added to Git after development, so the commit history does not show the development timeline or individual contributions.
 
-The outfit description is written into every prompt, so it must match the reference image. In
-testing, a wrong description ("white shirt" for a black T-shirt) made Wan change the shirt colour.
+## References and acknowledgements
 
-### Providers (`wan_providers.py`)
-Default: one provider from `VIDEO_SPACE` + `HF_TOKEN_VIDEO`. Add more with `WAN_PROVIDERS=primary,backup` and
-`WAN_<NAME>_SPACE` / `WAN_<NAME>_TOKEN_ENV` (see `.env.example`). Connection errors, timeouts and Space
-errors move a clip to the next provider. A **quota error never moves work to another account** unless
-`WAN_FAILOVER_ON_QUOTA=true` (only for separately authorised, e.g. paid, endpoints). If AI video is
-unavailable and the user allows it, a **static zoom fallback** is used and labelled "not AI" everywhere.
-Status: http://localhost:8000/api/ads/providers (no secrets, no GPU).
+We thank the authors of the models and tools this project depends on. Each has its own licence and terms of use.
 
-### Jobs and files
-Each job lives in `restylemotion-api/ad_jobs/{user_id}/{job_id}/` (`job.json`, `inputs/`, `clips/`,
-`assembly/`, final MP4). This folder is not under the public `/outputs` mount: media is served only through
-signed, expiring URLs, and download needs the owner's `X-User-Id`. Older clip takes are kept. If the
-server restarts mid-job, the job is marked *needs attention* and **Resume** continues it. Nothing
-restarts automatically, so no GPU quota is spent without the user asking.
+| Model | Source |
+|---|---|
+| IDM-VTON | [Paper](https://arxiv.org/abs/2403.05139) · [Space](https://huggingface.co/spaces/yisol/IDM-VTON) |
+| OOTDiffusion | [Paper](https://arxiv.org/abs/2403.01779) · [Space](https://huggingface.co/spaces/levihsu/OOTDiffusion) |
+| Wan | [Paper](https://arxiv.org/abs/2503.20314) · [Model](https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B) · [Space](https://huggingface.co/spaces/ChopperBlu/wan22-i2v) |
+| FLUX.1-schnell | [Model](https://huggingface.co/black-forest-labs/FLUX.1-schnell) |
+| LatentSync | [Paper](https://arxiv.org/abs/2412.09262) · [Code](https://github.com/bytedance/LatentSync) |
+| U²-Net | [Paper](https://arxiv.org/abs/2005.09007) |
 
-### API
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | /api/ads/plan | five scene prompts for a sentence (no generation) |
-| POST | /api/ads/generate | create a job → `{job_id, duplicate}` (identical active request returns the same job; max 2 active per user) |
-| GET | /api/ads/history | the user's advertisements |
-| GET | /api/ads/providers | Wan provider status |
-| GET | /api/ads/{id} | details incl. analysis, scene prompts, issues |
-| GET | /api/ads/{id}/status | status, stages, clip statuses, real progress |
-| POST | /api/ads/{id}/clips/{n}/regenerate | regenerate one clip, then re-assemble |
-| POST | /api/ads/{id}/resume | continue failed / interrupted work |
-| POST | /api/ads/{id}/assemble | retry the final assembly |
-| GET | /api/ads/{id}/download | final MP4 (owner only) |
-| GET | /api/ads/{id}/media/{file}?exp&sig | signed media link (supports Range) |
-
-### Tests
-`tests/test_prompt_engine.py` (engine) and `tests/test_ad_jobs.py` (API end to end with a fake Wan provider
-that writes real MP4s; no Space is called).
+We also use [rembg](https://github.com/danielgatis/rembg), [edge-tts](https://github.com/rany2/edge-tts), [FFmpeg](https://ffmpeg.org/), [FastAPI](https://fastapi.tiangolo.com/) and [Next.js](https://nextjs.org/).
